@@ -101,76 +101,106 @@ document.getElementById('today').textContent=new Date().toLocaleDateString(undef
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (function(){
-  const SUPABASE_URL = "https://dynfngmwwujejbrdatyy.supabase.co";
-  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_60JTvMWSvnXSrnJT96P3Kg_BH6uTxBW";
-  const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
   const form = document.getElementById("loginForm");
   const message = document.getElementById("authMessage");
   const loginButton = document.getElementById("loginButton");
 
   function showMessage(text, isError=true){
+    if (!message) return;
     message.textContent = text;
     message.style.color = isError ? "#a33" : "#39723c";
   }
 
+  if (!window.supabase || typeof window.supabase.createClient !== "function") {
+    showMessage("The secure sign-in service did not load. Please refresh this page and try again.");
+    return;
+  }
+
+  const SUPABASE_URL = "https://dynfngmwwujejbrdatyy.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_60JTvMWSvnXSrnJT96P3Kg_BH6uTxBW";
+  const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
   async function openAdminDashboard(user){
-    showMessage("Checking your school administrator access...", false);
-    const {data: profile, error} = await client
-      .from("profiles")
-      .select("id, full_name, email, role")
-      .eq("id", user.id)
-      .single();
+    showMessage("Login successful. Checking administrator profile...", false);
+    try {
+      const {data: profile, error} = await client
+        .from("profiles")
+        .select("id, full_name, email, role")
+        .eq("id", user.id)
+        .maybeSingle();
 
-    if(error){
-      showMessage("Your login worked, but your profile could not be loaded: " + error.message);
-      return;
-    }
-    if(profile.role !== "admin"){
-      await client.auth.signOut();
-      showMessage("This account currently has the role '" + profile.role + "'. Administrator access is required for this dashboard.");
-      return;
-    }
+      if (error) throw error;
+      if (!profile) {
+        showMessage("Your login worked, but no profile row was found for this account. Please contact the school administrator.");
+        return;
+      }
+      if (profile.role !== "admin") {
+        await client.auth.signOut();
+        showMessage("This account has the role '" + profile.role + "'. Administrator access is required.");
+        return;
+      }
 
-    document.body.classList.add("signed-in");
-    const displayName = profile.full_name || "Administrator";
-    const heading = document.querySelector(".welcome h1");
-    if(heading) heading.textContent = "Welcome, " + displayName + " 👋";
-    const avatar = document.getElementById("userAvatar");
-    if(avatar) avatar.textContent = displayName.trim().charAt(0).toUpperCase();
-    const profileHeading = document.querySelector("#profile .panel h3");
-    if(profileHeading) profileHeading.textContent = displayName;
-    const profileRole = document.querySelector("#profile .panel p");
-    if(profileRole) profileRole.textContent = "School administrator · LearnwithFavour";
-    showMessage("", false);
+      document.body.classList.add("signed-in");
+      const displayName = profile.full_name || "Administrator";
+      const heading = document.querySelector(".welcome h1");
+      if (heading) heading.textContent = "Welcome, " + displayName + " 👋";
+      const avatar = document.getElementById("userAvatar");
+      if (avatar) avatar.textContent = displayName.trim().charAt(0).toUpperCase();
+      const profileHeading = document.querySelector("#profile .panel h3");
+      if (profileHeading) profileHeading.textContent = displayName;
+      const profileRole = document.querySelector("#profile .panel p");
+      if (profileRole) profileRole.textContent = "School administrator · LearnwithFavour";
+      showMessage("", false);
+    } catch (error) {
+      console.error("LearnwithFavour profile lookup failed:", error);
+      showMessage("Login succeeded, but profile loading failed: " + (error.message || String(error)));
+    }
   }
 
   form.addEventListener("submit", async function(event){
     event.preventDefault();
-    loginButton.disabled = true;
-    loginButton.textContent = "Signing in...";
-    showMessage("");
-    const email = document.getElementById("loginEmail").value.trim();
-    const password = document.getElementById("loginPassword").value;
-    const {data, error} = await client.auth.signInWithPassword({email, password});
-    if(error){
-      showMessage(error.message);
-    } else {
-      await openAdminDashboard(data.user);
+    if (loginButton) {
+      loginButton.disabled = true;
+      loginButton.textContent = "Signing in...";
     }
-    loginButton.disabled = false;
-    loginButton.textContent = "Sign in securely";
+    showMessage("Connecting securely to your school account...", false);
+    try {
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      const {data, error} = await client.auth.signInWithPassword({email, password});
+      if (error) throw error;
+      await openAdminDashboard(data.user);
+    } catch (error) {
+      console.error("LearnwithFavour sign-in failed:", error);
+      showMessage("Sign-in could not be completed: " + (error.message || String(error)));
+    } finally {
+      if (loginButton) {
+        loginButton.disabled = false;
+        loginButton.textContent = "Sign in securely";
+      }
+    }
   });
 
-  document.getElementById("logoutButton").addEventListener("click", async function(){
-    await client.auth.signOut();
-    document.body.classList.remove("signed-in");
-    document.getElementById("loginPassword").value = "";
-    showMessage("You have signed out.", false);
-  });
+  const logoutButton = document.getElementById("logoutButton");
+  if (logoutButton) {
+    logoutButton.addEventListener("click", async function(){
+      try { await client.auth.signOut(); }
+      catch (error) { console.error("Sign-out failed:", error); }
+      document.body.classList.remove("signed-in");
+      document.getElementById("loginPassword").value = "";
+      showMessage("You have signed out.", false);
+    });
+  }
 
-  client.auth.getSession().then(({data}) => {
-    if(data.session) openAdminDashboard(data.session.user);
-  });
+  client.auth.getSession()
+    .then(({data, error}) => {
+      if (error) throw error;
+      if (data && data.session) openAdminDashboard(data.session.user);
+    })
+    .catch(error => {
+      console.error("LearnwithFavour session check failed:", error);
+      showMessage("Could not check your saved login session: " + (error.message || String(error)));
+    });
 })();
 </script>
 
