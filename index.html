@@ -120,14 +120,27 @@ document.getElementById('today').textContent=new Date().toLocaleDateString(undef
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_60JTvMWSvnXSrnJT96P3Kg_BH6uTxBW";
   const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
+  function withTimeout(promise, ms, label){
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(label + " timed out after " + Math.round(ms / 1000) + " seconds. Please check your connection and Supabase settings.")), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  }
+
   async function openAdminDashboard(user){
-    showMessage("Login successful. Checking administrator profile...", false);
+    showMessage("Login successful. Loading your administrator profile...", false);
     try {
-      const {data: profile, error} = await client
-        .from("profiles")
-        .select("id, full_name, email, role")
-        .eq("id", user.id)
-        .maybeSingle();
+      console.info("LearnwithFavour: requesting profile for signed-in user", user.id);
+      const {data: profile, error} = await withTimeout(
+        client
+          .from("profiles")
+          .select("id, full_name, email, role")
+          .eq("id", user.id)
+          .maybeSingle(),
+        15000,
+        "Administrator profile request"
+      );
 
       if (error) throw error;
       if (!profile) {
