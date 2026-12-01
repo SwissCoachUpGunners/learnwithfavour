@@ -16,6 +16,20 @@ const config = {
 const nav = [
 ["overview","▦","Overview"],["students","♙","Students"],["teachers","♟","Teachers"],["classes","▣","Classes"],["subjects","◈","Subjects"],["classSubjects","⛓","Class subjects"],["assignments","✎","Assignments"],["assessments","✓","Assessments"],["results","▤","Results"],["submissions","↥","Submissions"],["announcements","◉","Announcements"],["live","▶","Live classes"]
 ];
+function errorText(err){
+  if(err===null||err===undefined)return "Unknown error";
+  if(typeof err==="string")return err;
+  const parts=[];
+  for(const key of ["message","details","hint","code","status","statusCode"]){
+    const value=err[key];
+    if(value!==undefined&&value!==null&&value!==""){
+      const rendered=typeof value==="string"?value:((()=>{try{return JSON.stringify(value)}catch(_){return String(value)}})());
+      parts.push(key+": "+rendered);
+    }
+  }
+  if(parts.length)return parts.join(" · ");
+  try{return JSON.stringify(err)}catch(_){return String(err)}
+}
 function toast(msg, bad=false){const t=$("#toast");t.textContent=msg;t.className="toast show"+(bad?" bad":"");setTimeout(()=>t.className="toast",3200)}
 function setPage(page){state.page=page;$$(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));$("#pageTitle").textContent=(nav.find(x=>x[0]===page)||[])[2]||"Overview";$("#sidebar").classList.remove("open");renderPage()}
 function shell(){return `
@@ -28,17 +42,37 @@ function shell(){return `
 <footer class="footer">© <span id="year"></span> LearnwithFavour · Learn today. Grow tomorrow.</footer></main></div>
 <div id="modalRoot"></div><div class="toast" id="toast"></div>`}
 function layout(){document.body.classList.add("signed-in");$("#authScreen").style.display="none";$("#appRoot").innerHTML=shell();$("#year").textContent=new Date().getFullYear();$("#adminName").textContent=state.profile.full_name||"Administrator";$("#userAvatar").textContent=(state.profile.full_name||"A").trim()[0].toUpperCase();$$(".nav button").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));$("#mobileMenu").onclick=()=>$("#sidebar").classList.toggle("open");$("#logoutButton").onclick=logout;setPage("overview")}
-async function getRows(table,select="*"){const {data,error}=await state.client.from(table).select(select);if(error)throw new Error("Could not read "+table+": "+(error.message||JSON.stringify(error))+" ["+(error.code||"no code")+"]");return data||[]}
-async function count(table,filters){let q=state.client.from(table).select("*",{count:"exact",head:true});(filters||[]).forEach(([k,v])=>q=q.eq(k,v));const {count,error}=await q;if(error)throw new Error("Could not count "+table+": "+(error.message||JSON.stringify(error))+" ["+(error.code||"no code")+"]");return count||0}
+async function getRows(table,select="*"){const {data,error}=await state.client.from(table).select(select);if(error)throw new Error("Could not read "+table+": "+errorText(error));return data||[]}
+async function count(table,filters){let q=state.client.from(table).select("*",{count:"exact",head:true});(filters||[]).forEach(([k,v])=>q=q.eq(k,v));const {count,error}=await q;if(error)throw new Error("Could not count "+table+": "+errorText(error));return count||0}
 function fmt(v){if(!v)return "—";if(typeof v==="string"&&v.includes("T")){const d=new Date(v);if(!isNaN(d))return d.toLocaleString()}return String(v)}
 function titleCase(s){return s.replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase())}
-async function overview(){const counts=await Promise.all([count("profiles",[["role","student"]]),count("profiles",[["role","teacher"]]),count("classes"),count("subjects"),count("assignments"),count("student_results"),count("assessments"),count("live_classes")]);const labels=["Students","Teachers","Classes","Subjects","Assignments","Results","Assessments","Live sessions"];const icons=["♙","♟","▣","◈","✎","▤","✓","▶"];const recent=await getRows("announcements");$("#workspace").innerHTML=`
-<div class="welcome"><div><div class="eyebrow">SCHOOL CONTROL CENTRE</div><h1>Welcome, ${esc(state.profile.full_name||"Administrator")} 👋</h1><p>Here is an overview of your school's learning activities.</p></div><div class="date-pill">${new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</div></div>
-<div class="stats">${counts.map((n,i)=>`<div class="stat"><div class="stat-top">${labels[i]}<span class="stat-icon">${icons[i]}</span></div><strong>${n}</strong><small>Live records in your database</small></div>`).join("")}</div>
-<div class="content-grid"><section class="panel"><div class="section-head"><h3>Quick actions</h3></div><div class="quick-grid">${[["students","Add / manage students","♙"],["teachers","Manage teachers","♟"],["classes","Create a class","▣"],["results","Enter student results","▤"],["announcements","Publish announcement","◉"],["live","Schedule live class","▶"]].map(([p,t,i])=>`<button class="quick-action" data-go="${p}"><span>${i}</span>${t}<b>→</b></button>`).join("")}</div></section>
-<section class="panel"><div class="section-head"><h3>Latest announcements</h3><button class="text-btn" data-go="announcements">Manage →</button></div>${recent.length?recent.slice(-5).reverse().map(a=>`<div class="activity"><div class="activity-icon">◉</div><div><strong>${esc(a.title)}</strong><small>${esc(fmt(a.created_at))}</small></div></div>`).join(""):'<p class="muted">No announcements have been published yet.</p>'}</section></div>
-<div class="notice"><b>Account creation note:</b> Student and teacher login accounts must first be created through a secure Supabase invitation/sign-up process. This dashboard manages their profiles and class assignments; it does not expose secret keys or create passwords in the browser.</div>`;
-$$("[data-go]").forEach(b=>b.onclick=()=>setPage(b.dataset.go))}
+async function overview(){
+  const metricDefs=[
+    ["Students",()=>count("profiles",[["role","student"]]),"♙"],
+    ["Teachers",()=>count("profiles",[["role","teacher"]]),"♟"],
+    ["Classes",()=>count("classes"),"▣"],
+    ["Subjects",()=>count("subjects"),"◈"],
+    ["Assignments",()=>count("assignments"),"✎"],
+    ["Results",()=>count("student_results"),"▤"],
+    ["Assessments",()=>count("assessments"),"✓"],
+    ["Live sessions",()=>count("live_classes"),"▶"]
+  ];
+  const metrics=await Promise.all(metricDefs.map(async ([label,fn,icon])=>{
+    try{return {label,icon,value:await fn()}}
+    catch(error){return {label,icon,error:errorText(error)}}
+  }));
+  let recent=[],announcementError="";
+  try{recent=await getRows("announcements")}
+  catch(error){announcementError=errorText(error)}
+  $("#workspace").innerHTML=`
+  <div class="welcome"><div><div class="eyebrow">SCHOOL CONTROL CENTRE</div><h1>Welcome, ${esc(state.profile.full_name||"Administrator")} 👋</h1><p>Here is an overview of your school's learning activities.</p></div><div class="date-pill">${new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</div></div>
+  <div class="stats">${metrics.map(m=>`<div class="stat"><div class="stat-top">${esc(m.label)}<span class="stat-icon">${m.icon}</span></div><strong>${m.error?"—":m.value}</strong><small>${m.error?esc(m.error):"Live records in your database"}</small></div>`).join("")}</div>
+  ${metrics.some(m=>m.error)||announcementError?`<div class="notice warning-notice"><b>Some database records could not be loaded.</b><br>${metrics.filter(m=>m.error).map(m=>esc(m.label+": "+m.error)).join("<br>")}${announcementError?"<br>Announcements: "+esc(announcementError):""}</div>`:""}
+  <div class="content-grid"><section class="panel"><div class="section-head"><h3>Quick actions</h3></div><div class="quick-grid">${[["students","Add / manage students","♙"],["teachers","Manage teachers","♟"],["classes","Create a class","▣"],["results","Enter student results","▤"],["announcements","Publish announcement","◉"],["live","Schedule live class","▶"]].map(([p,t,i])=>`<button class="quick-action" data-go="${p}"><span>${i}</span>${t}<b>→</b></button>`).join("")}</div></section>
+  <section class="panel"><div class="section-head"><h3>Latest announcements</h3><button class="text-btn" data-go="announcements">Manage →</button></div>${announcementError?`<p class="muted">${esc(announcementError)}</p>`:recent.length?recent.slice(-5).reverse().map(a=>`<div class="activity"><div class="activity-icon">◉</div><div><strong>${esc(a.title)}</strong><small>${esc(fmt(a.created_at))}</small></div></div>`).join(""):'<p class="muted">No announcements have been published yet.</p>'}</section></div>
+  <div class="notice"><b>Account creation note:</b> Student and teacher login accounts must first be created through a secure Supabase invitation/sign-up process. This dashboard manages their profiles and class assignments; it does not expose secret keys or create passwords in the browser.</div>`;
+  $$("[data-go]").forEach(b=>b.onclick=()=>setPage(b.dataset.go));
+}
 function humanValue(key,val){if(val===null||val===undefined||val==="")return "—";if(key.endsWith("_id"))return String(val);return fmt(val)}
 function tableHtml(rows,cols,table,editable=true){if(!rows.length)return '<div class="empty">No records found yet. Use the button above to add the first record.</div>';return `<div class="table-wrap"><table><thead><tr>${cols.map(c=>`<th>${esc(titleCase(c))}</th>`).join("")}${editable?"<th>Actions</th>":""}</tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td>${esc(humanValue(c,r[c]))}</td>`).join("")}${editable?`<td class="actions"><button class="small-btn" data-edit="${r.id}">Edit</button><button class="small-btn danger" data-delete="${r.id}">Delete</button></td>`:""}</tr>`).join("")}</tbody></table></div>`}
 async function renderCrud(key){const cfg=config[key];let rows=await getRows(cfg.table);state.cache[key]=rows;$("#workspace").innerHTML=`<div class="page-intro"><div><div class="eyebrow">SCHOOL RECORDS</div><h1>${cfg.title}</h1><p>Manage ${cfg.title.toLowerCase()} using records stored in Supabase.</p></div><button class="primary" id="addRecord">＋ Add ${cfg.title.slice(0,-1)}</button></div><div class="panel"><div class="catalog-tools"><input id="recordSearch" placeholder="Search records…"></div><div id="recordTable">${tableHtml(rows,cfg.cols,cfg.table)}</div></div>`;
@@ -78,7 +112,7 @@ async function submissions(){
   $$('[data-grade]').forEach(b=>b.onclick=()=>gradeSubmission(rows.find(r=>String(r.id)===b.dataset.grade)));
 }
 async function gradeSubmission(row){$("#modalRoot").innerHTML=`<div class="modal-backdrop"><form class="modal-card" id="gradeForm"><div class="modal-head"><h2>Grade submission #${row.id}</h2><button type="button" class="close-btn" id="closeModal">×</button></div><label>Score</label><input name="score" type="number" min="0" step="0.01" value="${esc(row.score??"")}"><label>Teacher feedback</label><textarea name="teacher_feedback">${esc(row.teacher_feedback||"")}</textarea><div class="modal-actions"><button type="button" class="secondary" id="cancelModal">Cancel</button><button class="primary">Save grade</button></div></form></div>`;$("#closeModal").onclick=$("#cancelModal").onclick=()=>$("#modalRoot").innerHTML="";$("#gradeForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const {error}=await state.client.from("assignment_submissions").update({score:f.get("score")===""?null:Number(f.get("score")),teacher_feedback:f.get("teacher_feedback")||null}).eq("id",row.id);if(error){toast(error.message,true);return}$("#modalRoot").innerHTML="";toast("Grade saved.");await submissions()}}
-async function renderPage(){try{if(state.page==="overview")return await overview();if(state.page==="students")return await peoplePage("student");if(state.page==="teachers")return await peoplePage("teacher");if(state.page==="submissions")return await submissions();if(state.page==="classSubjects")return await classSubjects();return await renderCrud(state.page)}catch(e){const detail=e?.message||(typeof e==="string"?e:JSON.stringify(e));$("#workspace").innerHTML=`<div class="panel error-panel"><h2>Could not load this section</h2><p>${esc(detail||"Unknown error")}</p><button class="secondary" id="retry">Try again</button></div>` ;$("#retry").onclick=renderPage}}
+async function renderPage(){try{if(state.page==="overview")return await overview();if(state.page==="students")return await peoplePage("student");if(state.page==="teachers")return await peoplePage("teacher");if(state.page==="submissions")return await submissions();if(state.page==="classSubjects")return await classSubjects();return await renderCrud(state.page)}catch(e){const detail=errorText(e);$("#workspace").innerHTML=`<div class="panel error-panel"><h2>Could not load this section</h2><p>${esc(detail||"Unknown error")}</p><button class="secondary" id="retry">Try again</button></div>` ;$("#retry").onclick=renderPage}}
 async function logout(){await state.client.auth.signOut();document.body.classList.remove("signed-in");location.reload()}
 async function openAdmin(user){$("#authMessage").textContent="Login successful. Loading administrator profile…";const {data:profile,error}=await state.client.from("profiles").select("id,full_name,email,role").eq("id",user.id).maybeSingle();if(error)throw error;if(!profile)throw new Error("No profile was found for this account.");if(profile.role!=="admin"){await state.client.auth.signOut();throw new Error("This account does not have administrator access.");}state.profile=profile;layout()}
 function init(){const form=$("#loginForm"),msg=$("#authMessage"),btn=$("#loginButton");if(!window.supabase?.createClient){msg.textContent="Supabase sign-in service did not load. Refresh and try again.";return}state.client=window.supabase.createClient("https://dynfngmwwujejbrdatyy.supabase.co","sb_publishable_60JTvMWSvnXSrnJT96P3Kg_BH6uTxBW");form.onsubmit=async e=>{e.preventDefault();btn.disabled=true;btn.textContent="Signing in…";msg.textContent="Connecting securely…";try{const {data,error}=await state.client.auth.signInWithPassword({email:$("#loginEmail").value.trim(),password:$("#loginPassword").value});if(error)throw error;await openAdmin(data.user)}catch(err){msg.textContent=err.message||String(err)}finally{btn.disabled=false;btn.textContent="Sign in securely"}};state.client.auth.getSession().then(({data,error})=>{if(error)throw error;if(data.session)openAdmin(data.session.user)}).catch(e=>{msg.textContent=e.message||String(e)})}
