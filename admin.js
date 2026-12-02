@@ -83,8 +83,40 @@ async function openForm(key,row){const cfg=config[key];let html="";for(const [na
 $("#modalRoot").innerHTML=`<div class="modal-backdrop"><form class="modal-card" id="recordForm"><div class="modal-head"><h2>${row?"Edit":"Add"} ${cfg.title}</h2><button type="button" class="close-btn" id="closeModal">×</button></div>${html}<div class="modal-actions"><button type="button" class="secondary" id="cancelModal">Cancel</button><button class="primary" type="submit">${row?"Save changes":"Save record"}</button></div></form></div>`;
 $("#closeModal").onclick=$("#cancelModal").onclick=()=>$("#modalRoot").innerHTML="";$("#recordForm").onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);const payload={};for(const [k,v] of fd.entries()){const field=cfg.fields.find(f=>f[0]===k);const type=field?.[2];payload[k]=v===""?null:type==="number"?Number(v):type==="datetime-local"?new Date(v).toISOString():v}if(key==="announcements")payload.created_by=state.profile.id;try{if(key==="results"){const check=await state.client.from("assessments").select("maximum_score").eq("id",payload.assessment_id).single();if(check.error)throw check.error;if(payload.score>Number(check.data.maximum_score))throw new Error("The score cannot exceed this assessment’s maximum score of "+check.data.maximum_score+".")}let q=state.client.from(cfg.table);const result=row?await q.update(payload).eq("id",row.id):await q.insert(payload);if(result.error)throw result.error;$("#modalRoot").innerHTML="";toast("Record saved successfully.");await renderCrud(key)}catch(err){toast(err.message||"Could not save record.",true)}}}
 async function removeRecord(table,id,key){if(!confirm("Delete this record? This action cannot be undone."))return;const {error}=await state.client.from(table).delete().eq("id",id);if(error){toast(error.message,true);return}toast("Record deleted.");await renderCrud(key)}
-async function peoplePage(role){const rows=(await getRows("profiles")).filter(p=>p.role===role);state.cache[role]=rows;const isStudent=role==="student",title=isStudent?"Students":"Teachers",joinTable=isStudent?"class_students":"class_teachers",joinKey=isStudent?"student_id":"teacher_id";$("#workspace").innerHTML=`<div class="page-intro"><div><div class="eyebrow">PEOPLE DIRECTORY</div><h1>${title}</h1><p>View registered ${title.toLowerCase()}, update profile details and assign them to classes.</p></div><button class="primary" id="assignPerson">＋ Assign to class</button></div><div class="notice">To add a new person, they must first create an account through your approved Supabase sign-up/invitation process. Their profile will appear here after it exists and has the ${role} role.</div><div class="panel"><div class="catalog-tools"><input id="peopleSearch" placeholder="Search by name or email…"></div><div id="peopleTable">${peopleTable(rows)}</div></div>`;
-$("#assignPerson").onclick=()=>assignmentModal(role,joinTable,joinKey);$("#peopleSearch").oninput=()=>{let q=$("#peopleSearch").value.toLowerCase();$("#peopleTable").innerHTML=peopleTable(rows.filter(p=>(p.full_name+" "+(p.email||"")).toLowerCase().includes(q)))}}
+async function peoplePage(role){
+  const rows=(await getRows("profiles")).filter(p=>p.role===role);
+  state.cache[role]=rows;
+  const title=role==="student"?"Students":"Teachers";
+  const joinTable=role==="student"?"class_students":"class_teachers";
+  const joinKey=role==="student"?"student_id":"teacher_id";
+  $("#workspace").innerHTML=`<div class="page-intro"><div><div class="eyebrow">PEOPLE DIRECTORY</div><h1>${title}</h1><p>Register new ${title.toLowerCase()}, view accounts and assign them to classes.</p></div><div class="page-actions"><button class="primary" id="registerPerson">＋ Register ${role}</button><button class="secondary" id="assignPerson">Assign to class</button></div></div><div class="notice">New accounts are created securely through your Supabase registration function. A temporary password must be shared privately with the user, who should change it after signing in.</div><div class="panel"><div class="catalog-tools"><input id="peopleSearch" placeholder="Search by name or email…"></div><div id="peopleTable">${peopleTable(rows)}</div></div>`;
+  $("#registerPerson").onclick=()=>registrationModal(role);
+  $("#assignPerson").onclick=()=>assignmentModal(role,joinTable,joinKey);
+  $("#peopleSearch").oninput=()=>{let q=$("#peopleSearch").value.toLowerCase();$("#peopleTable").innerHTML=peopleTable(rows.filter(p=>(p.full_name+" "+(p.email||"")).toLowerCase().includes(q)))};
+}
+async function registrationModal(role){
+  const title=role==="student"?"Student":"Teacher";
+  $("#modalRoot").innerHTML=`<div class="modal-backdrop"><form class="modal-card" id="registrationForm"><div class="modal-head"><h2>Register ${title}</h2><button type="button" class="close-btn" id="closeModal">×</button></div><label>Full name *</label><input name="full_name" type="text" required maxlength="120" placeholder="Enter full name"><label>Email address *</label><input name="email" type="email" required placeholder="name@example.com"><label>Temporary password *</label><input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"><p class="muted">Share this temporary password privately. Never send it in a public group or announcement.</p><div class="modal-actions"><button type="button" class="secondary" id="cancelModal">Cancel</button><button class="primary" type="submit">Create account</button></div></form></div>`;
+  $("#closeModal").onclick=$("#cancelModal").onclick=()=>$("#modalRoot").innerHTML="";
+  $("#registrationForm").onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget;
+    const submit=form.querySelector('button[type="submit"]');
+    const fd=new FormData(form);
+    submit.disabled=true;submit.textContent="Creating account…";
+    try{
+      const {data,error}=await state.client.functions.invoke("register-user",{body:{full_name:String(fd.get("full_name")).trim(),email:String(fd.get("email")).trim(),password:String(fd.get("password")),role}});
+      if(error)throw error;
+      if(data?.error)throw new Error(data.error);
+      $("#modalRoot").innerHTML="";
+      toast(title+" account created successfully.");
+      await peoplePage(role);
+    }catch(err){
+      toast(err.message||"Could not create account.",true);
+      submit.disabled=false;submit.textContent="Create account";
+    }
+  };
+}
 function peopleTable(rows){if(!rows.length)return '<div class="empty">No matching profiles yet. Registered accounts with this role will appear here.</div>';return `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Account ID</th><th>Created</th></tr></thead><tbody>${rows.map(p=>`<tr><td>${esc(p.full_name)}</td><td>${esc(p.email||"—")}</td><td class="mono">${esc(p.id)}</td><td>${esc(fmt(p.created_at))}</td></tr>`).join("")}</tbody></table></div>`}
 async function assignmentModal(role,table,key){const people=state.cache[role]||[],classes=await optionsFor("class");$("#modalRoot").innerHTML=`<div class="modal-backdrop"><form class="modal-card" id="assignForm"><div class="modal-head"><h2>Assign ${role} to a class</h2><button type="button" class="close-btn" id="closeModal">×</button></div><label>${role==="student"?"Student":"Teacher"}</label><select name="person" required><option value="">Choose a person</option>${people.map(p=>`<option value="${p.id}">${esc(p.full_name)} — ${esc(p.email||"")}</option>`).join("")}</select><label>Class</label><select name="class_id" required><option value="">Choose a class</option>${classes.map(c=>`<option value="${c.id}">${esc(c.label)}</option>`).join("")}</select><div class="modal-actions"><button type="button" class="secondary" id="cancelModal">Cancel</button><button class="primary">Assign</button></div></form></div>`;
 $("#closeModal").onclick=$("#cancelModal").onclick=()=>$("#modalRoot").innerHTML="";$("#assignForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const payload={class_id:Number(f.get("class_id"))};payload[key]=f.get("person");const {error}=await state.client.from(table).insert(payload);if(error){toast(error.message,true);return}$("#modalRoot").innerHTML="";toast("Class assignment saved.")}}
