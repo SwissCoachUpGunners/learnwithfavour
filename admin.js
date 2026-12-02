@@ -112,7 +112,16 @@ async function registrationModal(role){
       toast(title+" account created successfully.");
       await peoplePage(role);
     }catch(err){
-      toast(err.message||"Could not create account.",true);
+      let message=err?.message||"Could not create account.";
+      try{
+        if(err?.context){
+          const response=typeof err.context.clone==="function"?err.context.clone():err.context;
+          const details=await response.json();
+          if(details?.error)message=details.error;
+          else if(details?.message)message=details.message;
+        }
+      }catch(_){}
+      toast(message,true);
       submit.disabled=false;submit.textContent="Create account";
     }
   };
