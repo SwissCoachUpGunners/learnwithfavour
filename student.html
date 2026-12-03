@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#173d32">
+<meta name="description" content="LearnwithFavour student learning portal">
+<title>Student Portal | LearnwithFavour</title>
+<style>
+:root{--green:#173d32;--lime:#c8f169;--paper:#f5f7f3;--ink:#172923;--muted:#718078;--line:#e8ede7;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}button,input{font:inherit}button{cursor:pointer}
+.auth-screen{min-height:100vh;display:grid;place-items:center;padding:22px;background:linear-gradient(135deg,#edf4e8,#f8faf6)}
+.auth-card{width:min(100%,430px);background:#fff;border:1px solid var(--line);border-radius:22px;padding:30px;box-shadow:0 12px 40px #18322712}
+.brand{display:flex;align-items:center;gap:11px;color:var(--green);font-size:20px;font-weight:900;margin-bottom:28px}.brandmark{width:36px;height:36px;border-radius:11px;background:var(--lime);display:grid;place-items:center}
+h1{font-size:28px;letter-spacing:-1px;margin:0 0 7px}.muted{color:var(--muted)}.auth-card p{margin:0 0 20px;color:var(--muted)}
+label{display:block;font-size:12px;font-weight:800;margin:14px 0 6px}input{width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:10px;background:#fbfcfa;outline:none}input:focus{border-color:#8ab64e}
+.primary{border:0;border-radius:10px;background:var(--green);color:white;padding:12px 16px;font-weight:800}.auth-card .primary{width:100%;margin-top:18px}.message{min-height:22px;margin-top:12px;color:#a33;font-size:13px}.note{font-size:11px;color:var(--muted);margin-top:18px}
+#portal{display:none;min-height:100vh}.layout{display:grid;grid-template-columns:245px 1fr;min-height:100vh}.sidebar{background:var(--green);color:#fff;padding:25px 17px;display:flex;flex-direction:column;gap:26px}.sidebar .brand{color:white;margin:0 8px}.eyebrow{color:#a9bdad;font-size:10px;letter-spacing:1.5px;font-weight:900;padding:0 11px}.nav{display:grid;gap:5px}.nav button{border:0;background:transparent;color:#d4dfd7;text-align:left;padding:12px;border-radius:11px;font-weight:700}.nav button.active,.nav button:hover{background:#ffffff18;color:var(--lime)}.side-note{margin-top:auto;border:1px solid #ffffff24;background:#ffffff10;border-radius:14px;padding:14px;font-size:12px;color:#d3dfd6}
+main{padding:28px 36px 50px;max-width:1400px;width:100%;margin:auto}.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:28px}.topbar small{color:var(--muted)}.top-actions{display:flex;align-items:center;gap:12px}.signout{border:1px solid var(--line);background:#fff;color:var(--green);border-radius:9px;padding:9px 12px;font-weight:800}.menu{display:none;border:1px solid var(--line);background:white;border-radius:9px;padding:8px 11px}
+.welcome{display:flex;justify-content:space-between;align-items:end;gap:15px;margin-bottom:22px}.welcome h1{font-size:32px}.welcome p{margin:5px 0 0;color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-bottom:22px}.stat,.panel{background:white;border:1px solid var(--line);border-radius:15px;padding:17px}.stat small{color:var(--muted)}.stat strong{display:block;font-size:26px;margin-top:5px}.grid{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}.panel{margin-bottom:16px}.panel h2{font-size:17px;margin:0 0 13px}.item{padding:13px 0;border-bottom:1px solid var(--line)}.item:last-child{border-bottom:0}.item strong{display:block}.item p{margin:4px 0;color:var(--muted);font-size:13px;white-space:pre-wrap}.item small{color:var(--muted);font-size:11px}.pill{display:inline-block;background:#f0f5e9;color:#526b37;border-radius:20px;padding:4px 9px;font-size:10px;font-weight:800;margin:4px 4px 0 0}.link{display:inline-block;color:#426c2d;font-weight:800;font-size:12px;text-decoration:none;margin-top:8px}.empty{padding:20px;text-align:center;color:var(--muted);font-size:13px}.section{display:none}.section.active{display:block}.error{color:#a33;background:#fff4f2;padding:12px;border-radius:10px;font-size:12px}.footer{text-align:center;color:#98a39b;font-size:11px;margin-top:24px}
+@media(max-width:850px){.layout{grid-template-columns:205px 1fr}.sidebar{padding:20px 11px}main{padding:22px}.stats{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+@media(max-width:650px){.layout{display:block}.sidebar{display:none;position:fixed;z-index:5;inset:0 auto 0 0;width:260px;overflow:auto}.sidebar.open{display:flex}main{padding:16px 13px 30px}.menu{display:block}.welcome{align-items:start;flex-direction:column}.welcome h1{font-size:27px}.topbar{margin-bottom:20px}.stats{gap:9px}.stat{padding:13px}.stat strong{font-size:22px}.auth-card{padding:23px}}
+</style>
+</head>
+<body>
+<section class="auth-screen" id="authScreen">
+  <form class="auth-card" id="loginForm">
+    <div class="brand"><span class="brandmark">L</span> LearnwithFavour</div>
+    <h1>Student sign in</h1>
+    <p>Sign in to view your classes, assignments and results.</p>
+    <label for="email">Email address</label>
+    <input id="email" type="email" autocomplete="username" placeholder="Your student email" required>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="Your password" required>
+    <button class="primary" id="loginButton" type="submit">Sign in to student portal</button>
+    <div class="message" id="loginMessage" role="status" aria-live="polite"></div>
+    <div class="note">Use the email and password provided by your school administrator. This portal is for student accounts only.</div>
+  </form>
+</section>
+<div id="portal">
+ <div class="layout">
+  <aside class="sidebar" id="sidebar">
+   <div class="brand"><span class="brandmark">L</span> LearnwithFavour</div>
+   <div class="eyebrow">STUDENT LEARNING SPACE</div>
+   <nav class="nav">
+    <button class="active" data-section="overview">▦ &nbsp; Overview</button>
+    <button data-section="classes">▣ &nbsp; My classes & subjects</button>
+    <button data-section="assignments">✎ &nbsp; Assignments</button>
+    <button data-section="results">▤ &nbsp; My results</button>
+    <button data-section="announcements">◉ &nbsp; Announcements</button>
+    <button data-section="live">▶ &nbsp; Live classes</button>
+   </nav>
+   <div class="side-note">Keep learning, keep growing. Your school updates will appear here.</div>
+  </aside>
+  <main>
+   <header class="topbar"><div><button class="menu" id="menuButton">☰</button> <small>LearnwithFavour / Student portal</small></div><div class="top-actions"><strong id="studentName">Student</strong><button class="signout" id="logoutButton">Sign out</button></div></header>
+   <section class="section active" id="section-overview">
+    <div class="welcome"><div><div class="eyebrow" style="color:#739044;padding:0">YOUR LEARNING SPACE</div><h1 id="welcomeName">Welcome!</h1><p>Here is your school learning activity at a glance.</p></div></div>
+    <div class="stats"><div class="stat"><small>My classes</small><strong id="classCount">—</strong></div><div class="stat"><small>Assignments</small><strong id="assignmentCount">—</strong></div><div class="stat"><small>Results</small><strong id="resultCount">—</strong></div><div class="stat"><small>Live classes</small><strong id="liveCount">—</strong></div></div>
+    <div class="grid"><div class="panel"><h2>Recent assignments</h2><div id="recentAssignments" class="empty">Loading…</div></div><div class="panel"><h2>Latest announcements</h2><div id="recentAnnouncements" class="empty">Loading…</div></div></div>
+   </section>
+   <section class="section" id="section-classes"><div class="welcome"><div><h1>My classes & subjects</h1><p>Classes and subjects assigned to you.</p></div></div><div class="panel"><div id="classesList" class="empty">Loading…</div></div></section>
+   <section class="section" id="section-assignments"><div class="welcome"><div><h1>Assignments</h1><p>Review the work set for your classes and check submission status.</p></div></div><div class="panel"><div id="assignmentsList" class="empty">Loading…</div></div></section>
+   <section class="section" id="section-results"><div class="welcome"><div><h1>My results</h1><p>Your published assessment scores and teacher comments.</p></div></div><div class="panel"><div id="resultsList" class="empty">Loading…</div></div></section>
+   <section class="section" id="section-announcements"><div class="welcome"><div><h1>Announcements</h1><p>Updates shared by your school.</p></div></div><div class="panel"><div id="announcementsList" class="empty">Loading…</div></div></section>
+   <section class="section" id="section-live"><div class="welcome"><div><h1>Live classes</h1><p>Join online lessons scheduled for your classes.</p></div></div><div class="panel"><div id="liveList" class="empty">Loading…</div></div></section>
+   <div class="footer">© <span id="year"></span> LearnwithFavour · Learn today. Grow tomorrow.</div>
+  </main>
+ </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./student.js?v=1"></script>
+</body></html>
