@@ -59,7 +59,8 @@ function render() {
     const sub=submitted.get(String(a.id));
     const status=sub ? "Submitted "+(sub.submitted_at ? "· "+new Date(sub.submitted_at).toLocaleDateString() : "") : "Not submitted";
     const details=[classMap.get(String(a.class_id)),subjectMap.get(String(a.subject_id))].filter(Boolean).join(" · ");
-    return item(a.title, a.instructions || "No additional instructions.", "Due: "+(a.due_date?fmtDate(a.due_date):"Not specified")+" · "+status+(details?" · "+details:""));
+    const work=sub?'<div class="submission-box"><strong>Your submission</strong><p>'+esc(sub.submission_text||"")+'</p>'+(sub.score!==null&&sub.score!==undefined?'<p><strong>Score:</strong> '+esc(sub.score)+'</p>':'')+(sub.teacher_feedback?'<p><strong>Teacher feedback:</strong> '+esc(sub.teacher_feedback)+'</p>':'<small>Waiting for teacher feedback.</small>')+'</div>':'<form class="submission-form" data-assignment-id="'+esc(a.id)+'"><label>Write your answer</label><textarea name="submission_text" rows="4" required maxlength="20000" placeholder="Type your assignment answer here..."></textarea><button type="submit">Submit assignment</button></form>';
+    return '<article class="item"><strong>'+esc(a.title)+'</strong><p>'+esc(a.instructions||"No additional instructions.")+'</p><small>Due: '+(a.due_date?fmtDate(a.due_date):"Not specified")+' · '+esc(status)+(details?" · "+esc(details):"")+'</small>'+work+'</article>';
   }).join("");
   $("#assignmentsList").innerHTML=assignmentHtml;
   $("#recentAssignments").innerHTML=state.assignments.length ? state.assignments.slice(0,4).map(a=>item(a.title,a.instructions||"", "Due: "+(a.due_date?fmtDate(a.due_date):"Not specified"))).join("") : '<div class="empty">No assignments yet.</div>';
@@ -104,7 +105,7 @@ async function loadStudentData() {
   const assessmentIds=[...new Set(state.results.map(r=>r.assessment_id).filter(Boolean))];
   if(assessmentIds.length) state.assessments=await read(state.client.from("assessments").select("id,title,maximum_score,term,academic_year").in("id",assessmentIds),"#resultsList","assessment details")||[];
   state.announcements=await read(state.client.from("announcements").select("id,title,message,created_at").order("created_at",{ascending:false}),"#announcementsList","announcements")||[];
-  if(classIds.length) state.submissions=await read(state.client.from("assignment_submissions").select("id,assignment_id,submitted_at").eq("student_id",id),"#assignmentsList","submission status")||[];
+  if(classIds.length) state.submissions=await read(state.client.from("assignment_submissions").select("id,assignment_id,submitted_at,submission_text,teacher_feedback,score").eq("student_id",id),"#assignmentsList","submission status")||[];
   render();
 }
 async function openStudent(user) {
@@ -138,6 +139,7 @@ function init() {
       $("#loginMessage").textContent=err.message||"Could not sign in.";
     } finally { btn.disabled=false;btn.textContent="Sign in to student portal"; }
   });
+  $("#assignmentsList").addEventListener("submit",async e=>{const form=e.target.closest(".submission-form");if(!form)return;e.preventDefault();const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="Submitting…";try{const submissionText=String(new FormData(form).get("submission_text")||"").trim();if(!submissionText)throw new Error("Please write your answer first.");const {error}=await state.client.from("assignment_submissions").insert({assignment_id:form.dataset.assignmentId,student_id:state.profile.id,submission_text:submissionText});if(error)throw error;const {data,error:readError}=await state.client.from("assignment_submissions").select("id,assignment_id,submitted_at,submission_text,teacher_feedback,score").eq("student_id",state.profile.id);if(readError)throw readError;state.submissions=data||[];render();}catch(err){button.disabled=false;button.textContent="Submit assignment";showError("#assignmentsList",err.message||"Could not submit assignment.");}});
   $("#logoutButton").onclick=logout;
   $("#menuButton").onclick=()=>$("#sidebar").classList.toggle("open");
   document.querySelectorAll("[data-section]").forEach(b=>b.addEventListener("click",()=>section(b.dataset.section)));
