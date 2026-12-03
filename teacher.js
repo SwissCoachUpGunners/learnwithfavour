@@ -12,7 +12,7 @@ async function fetchRows(table,select="*"){const {data,error}=await state.client
 function setSelect(id,rows,label){$(id).innerHTML='<option value="">Select '+label+'</option>'+rows.map(r=>'<option value="'+esc(r.id)+'">'+esc(r[label==="class"?"class_name":"subject_name"])+'</option>').join("")}
 async function load(){
  const tid=state.profile.id;
- const links=await fetchRows("class_teachers","class_id");
+ const {data:links,error:linksError}=await state.client.from("class_teachers").select("class_id").eq("teacher_id",tid);if(linksError)throw linksError;
  const classIds=[...new Set(links.map(x=>x.class_id).filter(Boolean))];
  if(classIds.length){state.classes=await state.client.from("classes").select("id,class_name").in("id",classIds).then(({data,error})=>{if(error)throw error;return data||[]});
  const subjLinks=await state.client.from("class_subjects").select("class_id,subject_id").in("class_id",classIds);if(subjLinks.error)throw subjLinks.error;
