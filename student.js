@@ -16,7 +16,7 @@ function showPortal() {
   $("#authScreen").style.display="none";
   $("#portal").style.display="block";
   $("#studentName").textContent=state.profile.full_name || "Student";
-  $("#welcomeName").textContent="Welcome, "+(state.profile.full_name || "Student")+"!";
+  $("#welcomeName").textContent="Welcome, Students!";
   $("#year").textContent=new Date().getFullYear();
 }
 function showError(target, message) {
