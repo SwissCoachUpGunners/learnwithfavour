@@ -2,7 +2,7 @@
 "use strict";
 const URL="https://dynfngmwwujejbrdatyy.supabase.co", KEY="sb_publishable_60JTvMWSvnXSrnJT96P3Kg_BH6uTxBW";
 const $=s=>document.querySelector(s), esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const state={client:null,profile:null,classes:[],subjects:[],assignments:[],assessments:[],live:[],announcements:[]};
+const state={client:null,profile:null,classes:[],subjects:[],assignments:[],assessments:[],live:[],announcements:[],submissions:[]};
 function msg(s){$("#loginMessage").textContent=s} function toast(s,bad=false){const t=$("#toast");t.textContent=s;t.className="toast show";if(bad)t.style.background="#8b302c";else t.style.background="";setTimeout(()=>t.className="toast",3500)}
 function showLogin(s=""){$("#authScreen").style.display="grid";$("#portal").style.display="none";msg(s)}
 function section(n){document.querySelectorAll(".section").forEach(x=>x.classList.remove("active"));$("#section-"+n).classList.add("active");document.querySelectorAll("[data-section]").forEach(x=>x.classList.toggle("active",x.dataset.section===n));$("#sidebar").classList.remove("open")}
@@ -26,7 +26,7 @@ async function load(){
  state.client.from("announcements").select("id,title,message,created_at").order("created_at",{ascending:false})
  ]);
  for(const r of [a,ass,l,ann])if(r.error)throw r.error;
- state.assignments=a.data||[];state.assessments=ass.data||[];state.live=l.data||[];state.announcements=ann.data||[];
+ state.assignments=a.data||[];state.assessments=ass.data||[];state.live=l.data||[];state.announcements=ann.data||[];if(state.assignments.length){const {data:subs,error:subsError}=await state.client.from("assignment_submissions").select("id,assignment_id,student_id,submission_text,submitted_at,teacher_feedback,score").in("assignment_id",state.assignments.map(x=>x.id)).order("submitted_at",{ascending:false});if(subsError)throw subsError;state.submissions=subs||[];}else state.submissions=[];
  $("#classCount").textContent=state.classes.length;$("#assignmentCount").textContent=state.assignments.length;$("#assessmentCount").textContent=state.assessments.length;$("#liveCount").textContent=state.live.length;
  $("#overviewClasses").innerHTML=list(state.classes,r=>state.subjects.map(s=>s.subject_name).join(", "));
  $("#classesList").innerHTML=list(state.classes,()=> "Assigned teaching class");
@@ -34,7 +34,7 @@ async function load(){
  $("#assignmentsList").innerHTML=list(state.assignments,r=>r.instructions||"No instructions provided");
  $("#assessmentsList").innerHTML=list(state.assessments,r=>[r.term,r.academic_year,"Maximum score: "+r.maximum_score].filter(Boolean).join(" · "));
  $("#liveList").innerHTML=state.live.length?state.live.map(r=>'<article class="item"><strong>'+esc(r.title)+'</strong><p>'+esc(state.classes.find(c=>String(c.id)===String(r.class_id))?.class_name||"Class")+' · '+esc(date(r.starts_at))+'</p>'+(r.meeting_url&&/^https?:\/\//i.test(r.meeting_url)?'<a class="link" target="_blank" rel="noopener" href="'+esc(r.meeting_url)+'">Open meeting ↗</a>':'')+'</article>').join(""):'<div class="empty">No live classes scheduled.</div>';
- $("#announcementsList").innerHTML=list(state.announcements,r=>r.message);
+ $("#announcementsList").innerHTML=list(state.announcements,r=>r.message);$("#submissionsList").innerHTML=state.submissions.length?state.submissions.map(sub=>{const assignment=state.assignments.find(a=>String(a.id)===String(sub.assignment_id));return '<article class="item"><strong>'+esc(assignment?.title||"Assignment submission")+'</strong><p><strong>Student ID:</strong> '+esc(sub.student_id)+'</p><p><strong>Submitted:</strong> '+esc(date(sub.submitted_at))+'</p><div class="submission-text">'+esc(sub.submission_text||"")+'</div><form class="grade-form" data-submission-id="'+esc(sub.id)+'"><label>Score</label><input name="score" type="number" min="0" step="0.01" value="'+(sub.score===null||sub.score===undefined?"":esc(sub.score))+'" placeholder="Enter mark"><label>Feedback</label><textarea name="teacher_feedback" rows="3">'+esc(sub.teacher_feedback||"")+'</textarea><button class="primary" type="submit">Save grade and feedback</button></form></article>';}).join(""):'<div class="empty">No student submissions yet.</div>';
  ["#assignmentClass","#assessmentClass","#liveClass"].forEach(id=>setSelect(id,state.classes,"class"));
  ["#assignmentSubject","#assessmentSubject"].forEach(id=>$(id).innerHTML='<option value="">Select subject (optional)</option>'+state.subjects.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.subject_name)+'</option>').join(""));
 }
@@ -59,6 +59,7 @@ function init(){
  $("#logoutButton").onclick=async()=>{await state.client.auth.signOut();state.profile=null;showLogin("You have signed out.")};
  $("#menuButton").onclick=()=>$("#sidebar").classList.toggle("open");
  document.querySelectorAll("[data-section]").forEach(b=>b.onclick=()=>section(b.dataset.section));
+ $("#submissionsList").addEventListener("submit",async e=>{const form=e.target.closest(".grade-form");if(!form)return;e.preventDefault();const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="Saving…";try{const fd=new FormData(form),raw=String(fd.get("score")||"").trim(),score=raw===""?null:Number(raw);if(score!==null&&(!Number.isFinite(score)||score<0))throw new Error("Enter a valid non-negative score.");const {error}=await state.client.from("assignment_submissions").update({score,teacher_feedback:String(fd.get("teacher_feedback")||"").trim()||null}).eq("id",form.dataset.submissionId);if(error)throw error;await load();toast("Grade and feedback saved.");}catch(err){toast(err.message||"Could not save grade.",true);button.disabled=false;button.textContent="Save grade and feedback";}});
  $("#assignmentForm").onsubmit=async e=>{e.preventDefault();try{await save(e.currentTarget,"assignments",{teacher_id:state.profile.id})}catch(err){toast(err.message||"Could not create assignment.",true)}};
  $("#assessmentForm").onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{const payload={teacher_id:state.profile.id,maximum_score:Number(new FormData(f).get("maximum_score"))};await save(f,"assessments",payload)}catch(err){toast(err.message||"Could not create assessment.",true)}};
  $("#liveForm").onsubmit=async e=>{e.preventDefault();try{await save(e.currentTarget,"live_classes",{teacher_id:state.profile.id})}catch(err){toast(err.message||"Could not schedule live class.",true)}};
